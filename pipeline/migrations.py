@@ -5,6 +5,11 @@ Why it exists: the migrations used to be applied by hand and the worker only ver
 container (intent-kafka-worker, intent-data-aggregation, intent-scoring-worker) calls run_on_start() before it
 does anything else, so a rebuild or restart brings every brand database up to date by itself.
 
+Before the numbered files, each brand database also gets its base schema (ensure_base_schema): the event, click and
+session tables with all their indexes, and the scoring columns and tables. All of it is CREATE TABLE IF NOT EXISTS
+or a checked ADD COLUMN, so a brand that was just added to INTENT_DB_MAP is provisioned by the first container
+that starts, with no manual SQL, and an already provisioned brand is left untouched.
+
 How it stays safe to call from three containers that start together, on every restart, forever:
 - Applied versions are recorded per brand database in intent_schema_migrations; a recorded file is never run again.
 - A MySQL named lock (GET_LOCK) held on the same connection serialises concurrent runners; the second one
@@ -169,15 +174,37 @@ def _apply(cursor, connection, migration: Migration, rebuild_ok: bool, outcome: 
     return True
 
 
+def ensure_base_schema(cursor, connection, brand_index: Optional[int] = None) -> None:
+    """Creates whatever base tables (with their indexes) and scoring columns a brand database is missing.
+    Idempotent and additive only: never drops, never alters an existing column or index. The numbered migration
+    files add to this afterwards (utm_*, first_utm_source, the cursor tables), so it runs first."""
+    from intent_engine import repository
+    from pipeline import intent_events
+
+    intent_events._ensure_behavioral_events_table(cursor, connection)
+    intent_events._ensure_click_events_table(cursor, connection)
+    intent_events._ensure_intent_sessions_table(cursor, connection)
+    repository._ensure_scoring_schema(brand_index if brand_index is not None else -1, cursor, connection)
+
+
 def migrate_connection(cursor, connection, migrations: Sequence[Migration], allow_rebuild: bool = False,
-                       lock_timeout_s: int = 120) -> BrandOutcome:
-    """Brings the database behind `cursor` up to date. Holds the named lock for the duration."""
+                       lock_timeout_s: int = 120, before: Optional[Callable] = None) -> BrandOutcome:
+    """Brings the database behind `cursor` up to date. Holds the named lock for the duration.
+    `before(cursor, connection)` runs under the lock ahead of the files (the base schema); if it fails the
+    brand is reported as failed and no file is run."""
     outcome = BrandOutcome()
     cursor.execute("SELECT GET_LOCK(%s, %s) AS got", (LOCK_NAME, int(lock_timeout_s)))
     if _first(cursor.fetchall()[0], "got") != 1:
         outcome.skipped_reason = f"could not get the {LOCK_NAME} lock within {lock_timeout_s}s"
         return outcome
     try:
+        if before is not None:
+            try:
+                before(cursor, connection)
+            except Exception as exc:
+                outcome.failed = (f"base schema: errno={getattr(exc, 'errno', None)} "
+                                  f"{type(exc).__name__}: {str(exc)[:200]}")
+                return outcome
         cursor.execute(CREATE_TRACKING_SQL)
         connection.commit()
         done = applied_versions(cursor)
@@ -222,7 +249,8 @@ def run_for_brand(brand_index: int, migrations: Sequence[Migration], connection_
     with factory(brand_index) as connection:
         cursor = connection.cursor(dictionary=True, buffered=True)
         try:
-            return migrate_connection(cursor, connection, migrations, allow_rebuild, lock_timeout_s)
+            return migrate_connection(cursor, connection, migrations, allow_rebuild, lock_timeout_s,
+                                      before=lambda c, k: ensure_base_schema(c, k, brand_index))
         finally:
             try:
                 cursor.close()

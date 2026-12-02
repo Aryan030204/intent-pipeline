@@ -257,6 +257,7 @@ def factory_for(cursors, opened=None):
 
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch):
+    monkeypatch.setattr(mig, "ensure_base_schema", lambda cursor, connection, brand_index=None: None)
     for name in ("INTENT_MIGRATE_ON_START", "INTENT_MIGRATE_ALLOW_REBUILD", "INTENT_MIGRATE_LOCK_TIMEOUT_S"):
         monkeypatch.delenv(name, raising=False)
 
@@ -308,3 +309,39 @@ def test_every_container_entry_point_runs_the_migrations_on_start():
         with open(os.path.join(root, path), encoding="utf-8") as handle:
             source = handle.read()
         assert "run_on_start" in source or "run_migrations_on_start" in source, path
+
+
+# ---- base schema for a brand database that has nothing yet ----
+
+def test_the_base_schema_runs_under_the_lock_before_any_file(monkeypatch):
+    cursor = Cursor()
+    monkeypatch.setattr(mig, "ensure_base_schema",
+                        lambda c, k, brand_index=None: c.execute("CREATE TABLE base_marker (x INT)"))
+    mig.run_on_start([7], factory_for({7: cursor}), [migration("001_a", "ALTER TABLE a ADD x INT")])
+    order = [s for s in cursor.executed if s.startswith(("SELECT GET_LOCK", "CREATE TABLE base_marker", "ALTER"))]
+    assert order == [s for s in order if s.startswith("SELECT GET_LOCK")][:1] + [
+        "CREATE TABLE base_marker (x INT)", "ALTER TABLE a ADD x INT"]
+
+
+def test_a_base_schema_failure_is_reported_and_runs_no_file():
+    cursor = Cursor()
+    outcome = mig.migrate_connection(cursor, Conn(cursor), [migration("001_a", "ALTER TABLE a ADD x INT")],
+                                     before=lambda c, k: (_ for _ in ()).throw(DbError(1142, "denied")))
+    assert outcome.failed and "base schema" in outcome.failed
+    assert cursor.work() == [] and cursor.executed[-1].startswith("SELECT RELEASE_LOCK")
+
+
+def test_ensure_base_schema_creates_every_table_with_its_indexes(monkeypatch):
+    monkeypatch.undo()   # use the real function, not the autouse no-op
+    from intent_engine import repository
+
+    repository._schema_ensured_brands.clear()
+    cursor = Cursor()
+    cursor.fetchone = lambda: ("x",)    # every column already "exists": only the CREATEs matter here
+    mig.ensure_base_schema(cursor, Conn(cursor), 99)
+    ddl = " ".join(cursor.executed)
+    for table in ("behavioral_events", "click_events", "intent_sessions", "intent_actors", "intent_thresholds_daily"):
+        assert f"CREATE TABLE IF NOT EXISTS {table}" in ddl, table
+    for index in ("uq_event_id", "idx_session_time", "idx_click_bucket_time", "uq_session_id", "idx_session_start"):
+        assert index in ddl, index
+    repository._schema_ensured_brands.clear()
