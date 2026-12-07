@@ -1,0 +1,124 @@
+{
+  "python": "3.11.18",
+  "cpus": 6,
+  "steps": {
+    "parse_record (decode + validate)": {
+      "python_us": 17.38,
+      "rust_us": 11.26,
+      "reduction_pct": 35.2,
+      "speedup_x": 1.54
+    },
+    "_event_row (row tuple + stored JSON)": {
+      "python_us": 25.24,
+      "rust_us": 4.35,
+      "reduction_pct": 82.8,
+      "speedup_x": 5.8
+    },
+    "extract_utm": {
+      "python_us": 12.78,
+      "rust_us": 1.36,
+      "reduction_pct": 89.3,
+      "speedup_x": 9.39
+    },
+    "seq_entry (cursor step)": {
+      "python_us": 13.76,
+      "rust_us": 1.83,
+      "reduction_pct": 86.7,
+      "speedup_x": 7.54
+    },
+    "bulk_chunks + _flatten (per 2000-row batch)": {
+      "python_us": 8082.4,
+      "rust_us": 1980.09,
+      "reduction_pct": 75.5,
+      "speedup_x": 4.08
+    }
+  },
+  "end_to_end": {
+    "safe/python": {
+      "native": "off (INTENT_NATIVE=off)",
+      "cpu_us_per_record": 1455.2,
+      "cpu_s": 29.103,
+      "wall_s": 65.966,
+      "max_rss_mb": 165.2,
+      "runs_cpu_us_per_record": [
+        1455.2,
+        1527.1,
+        1401.7
+      ],
+      "counts": {
+        "applied": 20000,
+        "duplicates": 0,
+        "atc_deduped": 0,
+        "sessions_closed": 714,
+        "records": 20000
+      }
+    },
+    "safe/rust": {
+      "native": "on (intent_native 0.1.0)",
+      "cpu_us_per_record": 1496.8,
+      "cpu_s": 29.936,
+      "wall_s": 70.286,
+      "max_rss_mb": 165.2,
+      "runs_cpu_us_per_record": [
+        1496.8,
+        1646.2,
+        1378.4
+      ],
+      "counts": {
+        "applied": 20000,
+        "duplicates": 0,
+        "atc_deduped": 0,
+        "sessions_closed": 714,
+        "records": 20000
+      }
+    },
+    "safe/change": {
+      "cpu_reduction_pct": -2.9,
+      "wall_reduction_pct": -6.5,
+      "same_counts": true
+    },
+    "batch/python": {
+      "native": "off (INTENT_NATIVE=off)",
+      "cpu_us_per_record": 162.6,
+      "cpu_s": 3.252,
+      "wall_s": 7.55,
+      "max_rss_mb": 165.2,
+      "runs_cpu_us_per_record": [
+        161.3,
+        162.6,
+        162.7
+      ],
+      "counts": {
+        "applied": 20000,
+        "duplicates": 0,
+        "atc_deduped": 0,
+        "sessions_closed": 714,
+        "records": 20000
+      }
+    },
+    "batch/rust": {
+      "native": "on (intent_native 0.1.0)",
+      "cpu_us_per_record": 116.2,
+      "cpu_s": 2.324,
+      "wall_s": 6.584,
+      "max_rss_mb": 165.2,
+      "runs_cpu_us_per_record": [
+        116.1,
+        116.2,
+        120.9
+      ],
+      "counts": {
+        "applied": 20000,
+        "duplicates": 0,
+        "atc_deduped": 0,
+        "sessions_closed": 714,
+        "records": 20000
+      }
+    },
+    "batch/change": {
+      "cpu_reduction_pct": 28.5,
+      "wall_reduction_pct": 12.8,
+      "same_counts": true
+    }
+  }
+}

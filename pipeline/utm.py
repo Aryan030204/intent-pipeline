@@ -10,6 +10,8 @@ width.
 from typing import Optional, Tuple
 from urllib.parse import parse_qsl, urlsplit
 
+from pipeline import native
+
 UTM_COLUMNS = ("utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content")
 UTM_MAX_LEN = 255   # the column width: VARCHAR(255)
 
@@ -29,6 +31,10 @@ def _pairs(url: str):
 
 def extract_utm(url) -> UtmValues:
     """(utm_source, utm_medium, utm_campaign, utm_term, utm_content) found in `url`."""
+    if native.ENABLED and type(url) is str:
+        values = native.lib.extract_utm(url)   # None: a URL the Rust version leaves to the code below
+        if values is not None:
+            return values
     if not isinstance(url, str) or "utm_" not in url.lower():
         return _EMPTY
     try:

@@ -63,6 +63,10 @@ services:
     command: ["python", "workers/intent_kafka_worker.py"]
     env_file:
       - .env
+    environment:
+      # Rust hot paths (pipeline/native.py, built into the image). INTENT_NATIVE=off in .env runs the pure-Python
+      # code instead, with identical results; the startup log line shows native=on/off.
+      INTENT_NATIVE: ${INTENT_NATIVE:-on}
     restart: always
     # SIGTERM lets the current batch finish (MySQL COMMIT, then offset commit) before exit.
     stop_grace_period: 60s

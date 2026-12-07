@@ -22,6 +22,7 @@ during a rebalance cannot deadlock each other.
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Hashable, List, Optional, Sequence, Tuple
 
+from pipeline import native
 from pipeline.intent_events import (
     _extract_behavioral_event_row,
     _extract_click_event_row,
@@ -91,6 +92,10 @@ def _require(row, what: str):
 
 
 def _event_row(message: IntentMessage, session_id: str, actor_id: Optional[str]) -> Tuple[str, tuple]:
+    if native.ENABLED:
+        built = native.lib.event_row(message, session_id, actor_id)   # None: leave this message to the extractors
+        if built is not None:
+            return built
     doc = message.to_doc(session_id, actor_id)
     if message.type == TYPE_CLICK:
         return "click", _require(_extract_click_event_row(doc), "click")

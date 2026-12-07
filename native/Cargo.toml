@@ -1,0 +1,25 @@
+[package]
+name = "intent_native"
+version = "0.1.0"
+edition = "2021"
+description = "Native (Rust) hot paths of the intent Kafka worker: record parsing, row building, UTM extraction"
+publish = false
+
+[lib]
+name = "intent_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.23" }
+serde_json = { version = "1", features = ["preserve_order", "arbitrary_precision"] }
+
+[features]
+default = ["extension-module"]
+# off for `cargo test --no-default-features`, which links libpython to run the unit tests
+extension-module = ["pyo3/extension-module"]
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"

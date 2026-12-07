@@ -6,4 +6,6 @@
 __pycache__
 *.pyc
 .pytest_cache
-tests
+testsnative/target
+native/dist
+bench/results.json
