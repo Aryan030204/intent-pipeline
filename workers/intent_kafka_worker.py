@@ -49,6 +49,7 @@ from pipeline.intent_kafka_consumer import (  # noqa: E402
     IntentIngestor,
 )
 from pipeline.intent_kafka_contract import INTENT_TOPICS  # noqa: E402
+from pipeline.native import describe as native_describe  # noqa: E402
 from pipeline.state import logger  # noqa: E402
 
 SCHEDULER_TIMEZONE = "Asia/Kolkata"
@@ -341,7 +342,7 @@ def main() -> None:
         f"batch={config.events_batch} schedule=every {config.run_every_minutes:g} min "
         f"batch_check=every {config.check_interval_s:g}s slack={config.order_slack_s:g}s "
         f"write_mode={config.write_mode} fast_path_brands={list(config.fast_path_brands) or 'all'} "
-        f"session_sweep={'on' if config.sweep_idle_sessions else 'off'}"
+        f"session_sweep={'on' if config.sweep_idle_sessions else 'off'} native={native_describe()}"
     )
     try:
         scheduler.start()                       # blocks until request_stop

@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Dict, Optional
 
+from pipeline import native
 from pipeline.intent_time_policy import normalize_occurred_at
 
 SCHEMA_VERSION = 1
@@ -165,8 +166,41 @@ def _object(payload: Dict[str, Any], field: str) -> Optional[Dict[str, Any]]:
     return value
 
 
+def _message_from_native(fields) -> IntentMessage:
+    """IntentMessage from the fields intent_native.parse_payload validated (same rules as below)."""
+    (msg_type, brand_id, event_id, event_name, actor_id, client_id, visitor_id, claimed_at, received_at,
+     client_time, url, referrer, user_agent, raw, click, signals, click_bucket) = fields
+    occurred_at, replaced = normalize_occurred_at(claimed_at, received_at)
+    return IntentMessage(
+        type=msg_type,
+        brand_id=brand_id,
+        event_id=event_id,
+        event_name=event_name,
+        actor_id=actor_id,
+        client_id=client_id,
+        visitor_id=visitor_id,
+        occurred_at=occurred_at,
+        url=url,
+        referrer=referrer,
+        user_agent=user_agent,
+        raw=raw,
+        click=click,
+        signals=signals,
+        click_bucket=click_bucket,
+        received_at=received_at,
+        client_occurred_at=client_time or (claimed_at if replaced else None),
+    )
+
+
 def parse_record(value: Any) -> IntentMessage:
-    """Decode and validate one Kafka record value. Raises InvalidMessage."""
+    """Decode and validate one Kafka record value. Raises InvalidMessage.
+
+    The Rust fast path (pipeline/native.py) handles a well-formed record; anything it does not accept, valid or not,
+    is decided by the Python code below, which is the contract."""
+    if native.ENABLED:
+        fields = native.lib.parse_payload(value)
+        if fields is not None:
+            return _message_from_native(fields)
     try:
         text = value.decode("utf-8") if isinstance(value, (bytes, bytearray)) else value
         payload = json.loads(text)

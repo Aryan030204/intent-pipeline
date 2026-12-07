@@ -21,6 +21,7 @@ import os
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
+from pipeline import native
 from pipeline.intent_events import (
     _BEHAVIORAL_UPSERT_COLUMNS,
     _CLICK_EVENTS_UPSERT_COLUMNS,
@@ -285,6 +286,13 @@ def _row_bytes(row) -> int:
 
 def bulk_chunks(rows):
     """Splits rows into statements of at most BULK_MAX_ROWS rows and about BULK_MAX_BYTES of data."""
+    if native.ENABLED:
+        rows = rows if isinstance(rows, list) else list(rows)
+        start = 0
+        for end in native.lib.chunk_ends(rows, BULK_MAX_ROWS, BULK_MAX_BYTES):
+            yield rows[start:end]
+            start = end
+        return
     chunk, size = [], 0
     for row in rows:
         row_size = _row_bytes(row)
@@ -303,6 +311,8 @@ def bulk_insert_sql(table: str, columns: Sequence[str], tail: str, rows: int, ro
 
 
 def _flatten(rows) -> tuple:
+    if native.ENABLED:
+        return native.lib.flatten(rows)
     return tuple(value for row in rows for value in row)
 
 

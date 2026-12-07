@@ -1,0 +1,13 @@
+[build-system]
+requires = ["maturin>=1.5,<2"]
+build-backend = "maturin"
+
+[project]
+name = "intent-native"
+version = "0.1.0"
+requires-python = ">=3.11"
+description = "Native (Rust) hot paths of the intent Kafka worker"
+
+[tool.maturin]
+module-name = "intent_native"
+features = ["extension-module"]
